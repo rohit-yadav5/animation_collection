@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sun Day Cycle</title>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #000;
+    }
+    canvas {
+        display: block;
+    }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let w, h;
+
+function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+// =============================
+// TIME CONTROL
+// =============================
+// t goes from 0 → 1 continuously
+let t = 0;
+const speed = 0.0005;
+
+// =============================
+// SKY COLOR (DAY CYCLE)
+// =============================
+function getSkyColor(t) {
+    // t ranges 0 to 1
+    // 0 → night, 0.25 → sunrise, 0.5 → noon, 0.75 → sunset, 1 → night
+
+    let r, g, b;
+
+    if (t < 0.25) {
+        // night → sunrise
+        let k = t / 0.25;
+        r = 10 + k * 200;
+        g = 10 + k * 120;
+        b = 30 + k * 80;
+    } else if (t < 0.5) {
+        // sunrise → day
+        let k = (t - 0.25) / 0.25;
+        r = 210 - k * 50;
+        g = 130 + k * 100;
+        b = 110 + k * 145;
+    } else if (t < 0.75) {
+        // day → sunset
+        let k = (t - 0.5) / 0.25;
+        r = 160 + k * 80;
+        g = 230 - k * 100;
+        b = 255 - k * 200;
+    } else {
+        // sunset → night
+        let k = (t - 0.75) / 0.25;
+        r = 240 - k * 230;
+        g = 130 - k * 120;
+        b = 55 - k * 25;
+    }
+
+    return `rgb(${r|0}, ${g|0}, ${b|0})`;
+}
+
+// =============================
+// SUN PATH (RIGHT → LEFT ARC)
+// =============================
+function getSunPosition(t) {
+    let x = w * (1 - t);
+
+    let curve = Math.pow(Math.sin(t * Math.PI), 1.5);
+    let y = h * 0.85 - curve * h * 0.75;
+
+    return { x, y };
+}
+
+// =============================
+// DRAW SUN
+// =============================
+function drawSun(x, y, t) {
+    let radius = 40;
+
+    // glow
+    let gradient = ctx.createRadialGradient(x, y, 10, x, y, 120);
+    let intensity = Math.sin(t * Math.PI);
+    gradient.addColorStop(0, `rgba(255,220,120,${intensity})`);
+    gradient.addColorStop(1, "rgba(255,200,100,0)");
+
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, 120, 0, Math.PI * 2);
+    ctx.fill();
+
+    // core
+    ctx.fillStyle = "#FFD27F";
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+// =============================
+// GROUND
+// =============================
+function drawGround(t) {
+    let brightness = 20 + Math.sin(t * Math.PI) * 40;
+
+    // base ground
+    ctx.fillStyle = `rgb(${brightness}, ${brightness}, ${brightness + 20})`;
+    ctx.fillRect(0, h * 0.75, w, h);
+
+    // hill layer
+    ctx.fillStyle = `rgba(0,0,0,0.3)`;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.75);
+    ctx.quadraticCurveTo(w * 0.3, h * 0.65, w * 0.6, h * 0.75);
+    ctx.quadraticCurveTo(w * 0.85, h * 0.85, w, h * 0.75);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+}
+
+// =============================
+// STARS & GLOW & ATMOSPHERE
+// =============================
+
+let stars = Array.from({length: 100}, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight * 0.7,
+    size: Math.random() * 2
+}));
+
+let clouds = Array.from({length: 20}, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h * 0.5,
+    size: 100 + Math.random() * 200,
+    speed: 0.2 + Math.random() * 0.5,
+    opacity: 0.1 + Math.random() * 0.4
+}));
+
+function drawClouds() {
+    clouds.forEach(c => {
+        c.x += c.speed;
+        if (c.x > w + c.size) c.x = -c.size;
+
+        ctx.fillStyle = `rgba(255,255,255,${c.opacity})`;
+
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.size * 0.3, 0, Math.PI * 2);
+        ctx.arc(c.x + c.size * 0.4, c.y, c.size * 0.35, 0, Math.PI * 2);
+        ctx.arc(c.x + c.size * 0.8, c.y, c.size * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+function drawStars(t) {
+    let alpha = 1 - Math.sin(t * Math.PI);
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    stars.forEach(s => {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+function drawHorizonGlow(t) {
+    let intensity = Math.sin(t * Math.PI);
+
+    let glow = ctx.createRadialGradient(
+        w / 2, h * 0.75, 10,
+        w / 2, h * 0.75, 400
+    );
+
+    glow.addColorStop(0, `rgba(255,150,80,${0.4 * intensity})`);
+    glow.addColorStop(1, "transparent");
+
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+}
+
+function drawAtmosphere() {
+    ctx.fillStyle = "rgba(255,255,255,0.03)";
+    ctx.fillRect(0, 0, w, h);
+}
+
+// =============================
+// MAIN LOOP
+// =============================
+function animate() {
+    t += speed;
+    if (t > 1) t = 0;
+
+    // sky gradient
+    let gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, getSkyColor(t));
+    gradient.addColorStop(1, "#0a0f1a");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    drawStars(t);
+    drawClouds();
+    drawHorizonGlow(t);
+
+    // sun
+    let sun = getSunPosition(t);
+
+    // show sun only during day (optional realism)
+    if (t > 0.05 && t < 0.95) {
+        drawSun(sun.x, sun.y, t);
+    }
+
+    drawGround(t);
+
+    drawAtmosphere();
+
+    requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+
+</body>
+</html>

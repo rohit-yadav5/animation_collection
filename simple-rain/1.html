@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Moody Rain Canopy Scene</title>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #0a0f1a;
+        font-family: sans-serif;
+    }
+    canvas {
+        display: block;
+    }
+</style>
+</head>
+<body>
+
+<canvas id="rainCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("rainCanvas");
+const ctx = canvas.getContext("2d");
+
+let w, h;
+
+function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+
+// =============================
+// DRIPPING SYSTEM
+// =============================
+let drips = [];
+
+function createDrip(x, y) {
+    drips.push({
+        x,
+        y,
+        vy: 2 + Math.random() * 2,
+        life: 60
+    });
+    if (drips.length > 200) drips.shift();
+}
+
+// =============================
+// RAIN LAYERS
+// =============================
+class Drop {
+    constructor(depth) {
+        this.depth = depth; // 0 (far) → 1 (near)
+        this.reset();
+    }
+
+    reset() {
+        this.x = Math.random() * w;
+        this.y = Math.random() * -h;
+        this.speed = 4 + this.depth * 10;
+        this.length = 10 + this.depth * 15;
+        this.thickness = 0.5 + this.depth * 1.5;
+        this.opacity = 0.2 + this.depth * 0.6;
+        this.wind = 0.2 + Math.random() * this.depth;
+    }
+
+    update() {
+        this.y += this.speed;
+        this.wind += (Math.random() - 0.5) * 0.02;
+        this.x += this.wind;
+        if (this.y > h) this.reset();
+    }
+
+    draw() {
+        ctx.strokeStyle = `rgba(180, 200, 255, ${this.opacity})`;
+        ctx.lineWidth = this.thickness;
+        // ctx.shadowBlur = this.depth * 4;
+        // ctx.shadowColor = "rgba(180,200,255,0.3)";
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y);
+        ctx.lineTo(this.x, this.y - this.length);
+        ctx.stroke();
+        // ctx.shadowBlur = 0;
+    }
+}
+
+// =============================
+// SPLASH PARTICLES
+// =============================
+let splashes = [];
+
+function createSplash(x, y, depth) {
+    let count = 2 + Math.floor(depth * 4);
+
+    for (let i = 0; i < count; i++) {
+        splashes.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 4,
+            vy: -Math.random() * 3,
+            life: 20 + Math.random() * 10,
+            size: 1 + Math.random() * 2
+        });
+        if (splashes.length > 300) splashes.shift();
+    }
+}
+
+// =============================
+// WATER TRAILS
+// =============================
+let trails = [];
+
+function createTrail(x, y) {
+    trails.push({
+        x,
+        y,
+        length: 0,
+        max: 20 + Math.random() * 40,
+        speed: 0.5 + Math.random()
+    });
+    if (trails.length > 200) trails.shift();
+}
+
+// =============================
+// INIT DROPS (3 layers)
+// =============================
+let drops = [];
+
+function initRain() {
+    drops = [];
+    for (let i = 0; i < 100; i++) drops.push(new Drop(0.2)); // far
+    for (let i = 0; i < 120; i++) drops.push(new Drop(0.5)); // mid
+    for (let i = 0; i < 140; i++) drops.push(new Drop(1));   // near
+}
+initRain();
+
+
+
+// =============================
+// UPDATE SPLASHES
+// =============================
+function updateSplashes() {
+    for (let i = splashes.length - 1; i >= 0; i--) {
+        let s = splashes[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vy += 0.15; // gravity
+        s.life--;
+
+        if (s.life <= 0) splashes.splice(i, 1);
+    }
+}
+
+function drawSplashes() {
+    ctx.fillStyle = "rgba(200,220,255,0.7)";
+    splashes.forEach(s => {
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, s.size, s.size * 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+// =============================
+// UPDATE TRAILS
+// =============================
+function updateTrails() {
+    for (let i = trails.length - 1; i >= 0; i--) {
+        let t = trails[i];
+        t.length += t.speed;
+
+        if (t.length > t.max) trails.splice(i, 1);
+    }
+}
+
+function drawTrails() {
+    ctx.strokeStyle = "rgba(180,200,255,0.3)";
+    ctx.lineWidth = 1;
+
+    trails.forEach(t => {
+        ctx.beginPath();
+        ctx.moveTo(t.x, t.y);
+        ctx.lineTo(t.x + 2, t.y + t.length);
+        ctx.stroke();
+    });
+}
+
+// =============================
+// UPDATE DRIPS
+// =============================
+function updateDrips() {
+    for (let i = drips.length - 1; i >= 0; i--) {
+        let d = drips[i];
+        d.y += d.vy;
+        d.life--;
+
+        if (d.life <= 0) drips.splice(i, 1);
+    }
+}
+
+function drawDrips() {
+    ctx.strokeStyle = "rgba(180,200,255,0.8)";
+    ctx.lineWidth = 1.5;
+
+    drips.forEach(d => {
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x, d.y + 8);
+        ctx.stroke();
+    });
+}
+
+// =============================
+// ATMOSPHERIC GLOW
+// =============================
+function drawGlow() {
+    let gradient = ctx.createRadialGradient(
+        w * 0.3, h * 0.2, 50,
+        w * 0.3, h * 0.2, 500
+    );
+
+    gradient.addColorStop(0, "rgba(100,120,180,0.08)");
+    gradient.addColorStop(1, "transparent");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+}
+
+// =============================
+// LIGHTNING EFFECT
+// =============================
+let lightning = 0;
+
+// =============================
+// MAIN LOOP
+// =============================
+function animate() {
+    if (Math.random() < 0.002) {
+        lightning = 10;
+    }
+
+    if (lightning > 0) {
+        let intensity = lightning / 10;
+        ctx.fillStyle = `rgba(255,255,255,${0.2 * intensity})`;
+        ctx.fillRect(0, 0, w, h * 0.8);
+        lightning--;
+    }
+
+    ctx.fillStyle = "rgba(10,15,26,0.2)";
+    ctx.fillRect(0, 0, w, h);
+
+    if (lightning > 0) {
+        ctx.globalAlpha = 1 + Math.random() * 0.3;
+        drawGlow();
+        ctx.globalAlpha = 1;
+    } else {
+        drawGlow();
+    }
+
+    drops.forEach(d => {
+        d.update();
+        d.draw();
+    });
+
+    updateSplashes();
+    drawSplashes();
+
+    updateTrails();
+    drawTrails();
+
+    updateDrips();
+    drawDrips();
+
+    requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+
+</body>
+</html>
